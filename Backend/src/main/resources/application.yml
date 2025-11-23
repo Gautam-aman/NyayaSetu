@@ -1,0 +1,24 @@
+server:
+  port: 8080
+spring:
+  datasource:
+    url: jdbc:mysql://postgres:5432/nyaysetu
+    username: root
+    password: root
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+openai:
+  apiKey: YOUR_OPENAI_KEY
+milvus:
+  host: milvus
+  port: 19530
+elasticsearch:
+  host: http://elasticsearch:9200
+storage:
+  localBasePath: /data/legalrag/files
+
+ingest:
+  chunkSizeTokens: 800
+  chunkOverlapTokens: 200
