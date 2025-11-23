@@ -13,9 +13,6 @@ target/
 .springBeans
 .sts4-cache
 
-
-/Backend/src/main/resources/raw-data/*.csv
-
 ### IntelliJ IDEA ###
 .idea
 *.iws
