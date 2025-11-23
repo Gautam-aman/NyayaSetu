@@ -38,7 +38,8 @@ public class IngestService {
         document.setStatus("PENDING");
         document.setDate(LocalDate.now());
         documentRepo.save(document);
-        ingestWorker.processDocumentAsync(d.getId(), dst.toAbsolutePath().toString());
+        // We can also use amazon s3 or minIo for cloud file storage
+        ingestWorker.processDocumentAsync(document.getId(), dst.toAbsolutePath().toString());
         return document;
     }
 
