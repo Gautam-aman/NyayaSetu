@@ -3,6 +3,7 @@ package com.cfs.backend.service;
 import com.cfs.backend.entitites.Chunk;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
+@Slf4j
 public class EmbeddingService {
 
     private final WebClient webClient;
@@ -46,7 +48,7 @@ public class EmbeddingService {
                 }
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Error embedding chunks", e);
             throw new RuntimeException("Failed to embed and store chunks", e);
         }
     }
@@ -65,6 +67,7 @@ public class EmbeddingService {
                     .bodyToMono(JsonNode.class)
                     .block(java.time.Duration.ofSeconds(30));
         } catch (Exception e) {
+            log.error("Error calling OpenAI embeddings", e);
             throw new RuntimeException("OpenAI Embedding API call failed", e);
         }
     }
