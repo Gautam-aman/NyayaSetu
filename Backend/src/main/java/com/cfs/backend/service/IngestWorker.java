@@ -9,12 +9,14 @@ import net.sourceforge.tess4j.Tesseract;
 import net.sourceforge.tess4j.TesseractException;
 import org.apache.tika.Tika;
 import org.apache.tika.exception.TikaException;
+import org.springframework.stereotype.Service;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+@Service
 public class IngestWorker {
 
     private final DocumentRepo documentRepo;
