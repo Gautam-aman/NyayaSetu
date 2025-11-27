@@ -5,11 +5,15 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Map;
 
 @Service
 @Slf4j
@@ -19,8 +23,11 @@ public class EmbeddingService {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final MilvusAdapter milvusAdapter;
 
-    @Value("${openai.apiKey}")
-    private String openAiKey;
+    @Value("${ollama.embedding-url:http://localhost:11434/api/embeddings}")
+    private String apiUrl;
+
+    @Value("${ollama.chat-model:llama3.1}")
+    private String modelName;
 
     public EmbeddingService(WebClient webClient, MilvusAdapter milvusAdapter) {
         this.webClient = webClient;
@@ -28,47 +35,62 @@ public class EmbeddingService {
     }
 
     public void embedAndStoreChunks(List<Chunk> chunkList) {
+        log.info(" Starting embedding for {} chunks...", chunkList.size());
+        int successCount = 0;
+
+        for (Chunk chunk : chunkList) {
+            try {
+                String text = chunk.getText();
+                if (text == null || text.trim().isEmpty()) continue;
+
+
+                List<Float> vector = callEmbeddingApi(text);
+
+
+                if (!vector.isEmpty()) {
+                    milvusAdapter.insertVector(vector, chunk);
+                    successCount++;
+                }
+
+            } catch (Exception e) {
+                log.error(" Failed to process chunk index {}: {}", chunk.getChunkIndex(), e.getMessage());
+            }
+        }
+        log.info("✅ Ingestion Complete. Successfully stored {}/{} chunks.", successCount, chunkList.size());
+    }
+
+    private List<Float> callEmbeddingApi(String text) {
         try {
-            int batchSize = 16;
-            for (int i = 0; i < chunkList.size(); i += batchSize) {
-                List<Chunk> batch = chunkList.subList(i, Math.min(i + batchSize, chunkList.size()));
-                List<String> inputs = batch.stream().map(Chunk::getText).collect(Collectors.toList());
 
-                JsonNode resp = callOpenAiEmbeddings(inputs);
+            Map<String, Object> request = new HashMap<>();
+            request.put("model", modelName);
+            request.put("prompt", text);
 
-                for (int j = 0; j < batch.size(); j++) {
-                    JsonNode vecNode = resp.get("data").get(j).get("embedding");
-                    float[] vec = new float[vecNode.size()];
-                    for (int k = 0; k < vecNode.size(); k++) {
-                        vec[k] = (float) vecNode.get(k).asDouble();
+            String jsonBody = objectMapper.writeValueAsString(request);
+
+            String responseString = webClient.post()
+                    .uri(apiUrl)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(jsonBody)
+                    .retrieve()
+                    .bodyToMono(String.class)
+                    .timeout(Duration.ofSeconds(60))
+                    .block();
+
+            if (responseString != null) {
+                JsonNode root = objectMapper.readTree(responseString);
+                if (root.has("embedding")) {
+                    JsonNode arr = root.get("embedding");
+                    List<Float> vector = new ArrayList<>();
+                    for (JsonNode val : arr) {
+                        vector.add((float) val.asDouble());
                     }
-
-                    String vectorId = milvusAdapter.insertVector(vec, batch.get(j));
-                    batch.get(j).setVectorId(vectorId);
+                    return vector;
                 }
             }
         } catch (Exception e) {
-            log.error("Error embedding chunks", e);
-            throw new RuntimeException("Failed to embed and store chunks", e);
+            log.warn("Embedding failed for text segment: {}", text.substring(0, Math.min(text.length(), 50)));
         }
-    }
-
-    private JsonNode callOpenAiEmbeddings(List<String> inputs) {
-        try {
-            var body = objectMapper.createObjectNode();
-            body.put("model", "text-embedding-3-small");
-            body.set("input", objectMapper.valueToTree(inputs));
-
-            return webClient.post()
-                    .uri("https://api.openai.com/v1/embeddings")
-                    .header("Authorization", "Bearer " + openAiKey)
-                    .bodyValue(body)
-                    .retrieve()
-                    .bodyToMono(JsonNode.class)
-                    .block(java.time.Duration.ofSeconds(30));
-        } catch (Exception e) {
-            log.error("Error calling OpenAI embeddings", e);
-            throw new RuntimeException("OpenAI Embedding API call failed", e);
-        }
+        return new ArrayList<>();
     }
 }

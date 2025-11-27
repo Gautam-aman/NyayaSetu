@@ -78,7 +78,6 @@ services:
     container_name: backend-milvus
     command: ["milvus", "run", "standalone"]
     environment:
-      # Critical Fix: Tell Milvus where to find dependencies
       ETCD_ENDPOINTS: etcd:2379
       MINIO_ADDRESS: minio:9000
       MILVUS_LOG_LEVEL: info

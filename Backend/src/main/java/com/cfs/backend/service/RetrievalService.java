@@ -1,49 +1,101 @@
 package com.cfs.backend.service;
 
-import com.cfs.backend.repo.ChunkRepo;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.web.reactive.function.client.WebClient;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class RetrievalService {
 
     private final MilvusAdapter milvusAdapter;
-    private final ChunkRepo chunkRepo;
-    private final EmbeddingService embeddingService;
+    private final WebClient webClient;
+    private final ObjectMapper mapper;
 
-    public RetrievalService(ChunkRepo chunkRepo, MilvusAdapter milvusAdapter, EmbeddingService embeddingService) {
+    @Value("${ollama.embedding-url:http://localhost:11434/api/embeddings}")
+    private String ollamaEmbeddingUrl;
+
+
+    @Value("${ollama.chat-model:llama3.1}")
+    private String embeddingModel;
+
+    public RetrievalService(MilvusAdapter milvusAdapter) {
         this.milvusAdapter = milvusAdapter;
-        this.chunkRepo = chunkRepo;
-        this.embeddingService = embeddingService;
+        this.webClient = WebClient.builder().build();
+        this.mapper = new ObjectMapper();
     }
 
-    public List<MilvusAdapter.SearchResult> retrieve(String query , int topK){
-        float[] qVec = embedQuery(query);
-        List<MilvusAdapter.SearchResult> searchResults = milvusAdapter.search(qVec, topK);
-        return searchResults;
-    }
+    public List<MilvusAdapter.SearchResult> retrieve(String query, int topK) {
+        float[] queryEmbedding = generateEmbedding(query);
 
-    private float[] embedQuery(String query){
-        return new float[1536];
-    }
-
-    public String buildPrompt(String userQuery, List<MilvusAdapter.SearchResult> results){
-        StringBuilder sb = new StringBuilder();
-        sb.append("You are a legal research assistant. Use ONLY the following sources to answer.\n");
-        sb.append("Query: \"" + userQuery + "\"\n\n");
-        for (int i = 0; i < results.size(); i++){
-            var r = results.get(i);
-            sb.append(String.format("[S%d] (doc:%s chunk:%s) %s\n\n", i+1, r.vectorId, r.chunkId, trim(r.text, 800)));
+        if (queryEmbedding == null || queryEmbedding.length == 0) {
+            System.err.println("Failed to generate embedding. Returning empty results.");
+            return new ArrayList<>();
         }
-        sb.append("Task: Provide a concise answer and cite sources like [S1]. If not found, say 'not found'.\n");
-        return sb.toString();
+
+        List<Float> embeddingList = new ArrayList<>();
+        for (float f : queryEmbedding) {
+            embeddingList.add(f);
+        }
+
+        return milvusAdapter.search(embeddingList, topK);
     }
 
-    private String trim(String t, int max)
-    { return t.length() <= max ? t : t.substring(0, max) + "..."; }
+    private float[] generateEmbedding(String text) {
+        try {
+            Map<String, Object> request = new HashMap<>();
+            request.put("model", embeddingModel);
+            request.put("prompt", text);
+
+            String jsonBody = mapper.writeValueAsString(request);
+
+            String responseString = webClient.post()
+                    .uri(ollamaEmbeddingUrl)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(jsonBody)
+                    .retrieve()
+                    .bodyToMono(String.class)
+                    .block();
+
+            if (responseString != null) {
+                JsonNode root = mapper.readTree(responseString);
+                if (root.has("embedding")) {
+                    JsonNode arr = root.get("embedding");
+                    float[] embedding = new float[arr.size()];
+                    for (int i = 0; i < arr.size(); i++) {
+                        embedding[i] = (float) arr.get(i).asDouble();
+                    }
+                    return embedding;
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("Embedding Error: " + e.getMessage());
+            e.printStackTrace();
+        }
+        return new float[0];
+    }
+
+    public String buildPrompt(String query, List<MilvusAdapter.SearchResult> results) {
+        StringBuilder context = new StringBuilder();
+        for (MilvusAdapter.SearchResult res : results) {
+            // Updated to use record accessor method .text()
+            context.append("- ").append(res.text()).append("\n");
+        }
+
+        return String.format("""
+            You are a helpful legal assistant. Use the provided context to answer the question.
+            
+            Context:
+            %s
+            
+            Question: %s
+            """, context.toString(), query);
+    }
 }
-
-
-
