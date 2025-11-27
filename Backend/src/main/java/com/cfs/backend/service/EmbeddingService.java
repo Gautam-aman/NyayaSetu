@@ -26,7 +26,7 @@ public class EmbeddingService {
     @Value("${ollama.embedding-url:http://localhost:11434/api/embeddings}")
     private String apiUrl;
 
-    @Value("${ollama.chat-model:llama3.1}")
+    @Value("${ollama.embedding-model:nomic-embed-text}")
     private String modelName;
 
     public EmbeddingService(WebClient webClient, MilvusAdapter milvusAdapter) {
