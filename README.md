@@ -17,6 +17,11 @@ A **production‑grade Retrieval‑Augmented Generation (RAG)** system built for
 
 ---
 
+![Alt Text](./logo.png)
+
+
+---
+
 ## 🏛️ Architecture
 ```
 React UI → Spring Boot API
