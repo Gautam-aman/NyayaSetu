@@ -19,6 +19,6 @@ public class Document {
     @Column(columnDefinition = "TEXT")
     private String errorMessage;
     private LocalDate date;
-    private String filePath; // will try to upload it into local or any s3 path(We can use minIo for s3 like environment)
-    private String status; // either pending processing or completed
+    private String filePath;
+    private String status;
 }

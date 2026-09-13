@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ADD THIS RESET */
+
 :root {
   width: 100%;
   height: 100%;
@@ -13,8 +13,8 @@ body {
   padding: 0;
   width: 100vw;
   height: 100vh;
-  background-color: #f8fafc; /* Matches your dashboard bg */
-  overflow: hidden; /* Prevents double scrollbars */
+  background-color: #f8fafc;
+  overflow: hidden;
 }
 
 #root {
@@ -22,6 +22,6 @@ body {
   height: 100%;
   margin: 0;
   padding: 0;
-  max-width: none; /* ⚠️ CRITICAL: Removes the constraint */
-  text-align: left; /* ⚠️ CRITICAL: Fixes centered text default */
+  max-width: none;
+  text-align: left;
 }

@@ -54,7 +54,7 @@ public class EmbeddingService {
                 log.error(" Failed to process chunk index {}: {}", chunk.getChunkIndex(), e.getMessage());
             }
         }
-        log.info("✅ Ingestion Complete. Successfully stored {}/{} chunks.", successCount, chunkList.size());
+        log.info(" Ingestion Complete. Successfully stored {}/{} chunks.", successCount, chunkList.size());
         return successCount;
     }
 

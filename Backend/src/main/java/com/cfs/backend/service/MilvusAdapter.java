@@ -61,7 +61,7 @@ public class MilvusAdapter {
                 client.loadCollection(
                         LoadCollectionParam.newBuilder().withCollectionName(COLLECTION).build()
                 );
-                log.info("📌 Collection exists — loaded");
+                log.info(" Collection exists — loaded");
                 return;
             }
 

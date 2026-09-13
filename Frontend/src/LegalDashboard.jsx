@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import API from "./api"; 
-import { 
+import API from "./api";
+import {
   UploadCloud, FileText, Gavel, X, CheckCircle, AlertCircle, Loader2,
   Scale, Sparkles, BookOpen, ArrowRight, LayoutDashboard,
   Menu, ShieldCheck, ChevronRight, Search, History
@@ -11,7 +11,7 @@ const Sidebar = ({ activeTab, setActiveTab, mobileOpen, setMobileOpen, documents
     <button
       onClick={() => { setActiveTab(id); setMobileOpen(false); }}
       className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-sm font-medium transition-all duration-300 group ${
-        activeTab === id 
+        activeTab === id
           ? "bg-slate-800 text-white shadow-lg shadow-black/20 border-l-4 " + colorClass
           : "text-slate-400 hover:bg-slate-800/50 hover:text-slate-100"
       }`}
@@ -29,7 +29,7 @@ const Sidebar = ({ activeTab, setActiveTab, mobileOpen, setMobileOpen, documents
       <aside className={`fixed md:static inset-y-0 left-0 w-72 bg-[#0B1120] text-slate-300 flex flex-col z-30 transform transition-transform duration-300 border-r border-slate-800 shadow-2xl ${
         mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
       }`}>
-        
+
         <div className="p-8 border-b border-slate-800/80">
           <div className="flex items-center gap-3">
             <div className="bg-gradient-to-br from-amber-400 to-amber-700 p-2.5 rounded-lg shadow-lg shadow-amber-900/40">
@@ -162,7 +162,7 @@ const UploadView = ({ onUploadSuccess }) => {
 
       <div className="bg-white rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-200 overflow-hidden relative group">
         <div className="absolute inset-0 bg-grid-slate-100 [mask-image:linear-gradient(0deg,white,rgba(255,255,255,0.6))] pointer-events-none"></div>
-        
+
         <div className="p-10 relative z-10">
           {!file ? (
             <div
@@ -170,8 +170,8 @@ const UploadView = ({ onUploadSuccess }) => {
               onDragLeave={(e) => { e.preventDefault(); setIsDragging(false); }}
               onDrop={handleDrop}
               className={`border-2 border-dashed rounded-xl p-20 text-center transition-all duration-300 ${
-                isDragging 
-                  ? "border-blue-500 bg-blue-50/50 scale-[1.01]" 
+                isDragging
+                  ? "border-blue-500 bg-blue-50/50 scale-[1.01]"
                   : "border-slate-300 hover:border-slate-400 hover:bg-slate-50/50"
               }`}
             >
@@ -209,8 +209,8 @@ const UploadView = ({ onUploadSuccess }) => {
             onClick={upload}
             disabled={!file || status === "uploading"}
             className={`w-full mt-8 py-4 rounded-xl flex items-center justify-center gap-3 font-bold tracking-wide transition-all shadow-lg text-sm uppercase ${
-              !file 
-                ? "bg-slate-100 text-slate-400 cursor-not-allowed shadow-none" 
+              !file
+                ? "bg-slate-100 text-slate-400 cursor-not-allowed shadow-none"
                 : "bg-[#0B1120] text-white hover:bg-slate-800 hover:shadow-xl hover:-translate-y-0.5"
             }`}
           >
@@ -218,7 +218,7 @@ const UploadView = ({ onUploadSuccess }) => {
           </button>
         </div>
       </div>
-      
+
       <div className={`mt-6 p-4 rounded-xl flex items-center gap-3 border transition-all duration-500 transform ${
          status !== "idle" ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-2 pointer-events-none"
       } ${
@@ -247,9 +247,9 @@ const ChatView = () => {
     setLoading(true); setAnswer(""); setSources([]);
     try {
       const res = await API.post("/rag/query", { query });
-      setAnswer(res.data.answer || "No legal context found."); 
+      setAnswer(res.data.answer || "No legal context found.");
       setSources(res.data.sources || []);
-    } catch { setAnswer("Connection Error: Unable to consult the legal database."); } 
+    } catch { setAnswer("Connection Error: Unable to consult the legal database."); }
     finally { setLoading(false); }
   };
 
@@ -289,17 +289,17 @@ const ChatView = () => {
           </div>
         </div>
 
-        {/* Results Area */}
+
         {(answer || loading) && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
-            
-            {/* Main Legal Opinion */}
+
+
             <div className="lg:col-span-8 space-y-4">
               <div className="flex items-center gap-2 mb-2">
                 <Scale className="w-5 h-5 text-amber-600" />
                 <span className="text-sm font-bold text-slate-700 font-serif">GENERATED LEGAL OPINION</span>
               </div>
-              
+
               <div className="bg-white p-8 rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-200 relative">
                  {loading ? (
                    <div className="space-y-6 animate-pulse">
@@ -316,7 +316,7 @@ const ChatView = () => {
               </div>
             </div>
 
-            {/* Citations Sidebar */}
+
             <div className="lg:col-span-4 space-y-4">
                <div className="flex items-center gap-2 mb-2">
                  <BookOpen className="w-5 h-5 text-blue-700" />
@@ -356,9 +356,6 @@ const ChatView = () => {
   );
 };
 
-// ==========================================
-// 4. MAIN LAYOUT ORCHESTRATOR
-// ==========================================
 export default function LegalDashboard() {
   const [activeTab, setActiveTab] = useState("chat");
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -369,7 +366,6 @@ export default function LegalDashboard() {
       const res = await API.get("/ingest/documents");
       setDocuments(res.data || []);
     } catch {
-      // Backend not running or empty
     }
   };
 
@@ -379,16 +375,16 @@ export default function LegalDashboard() {
 
   return (
     <div className="flex h-screen bg-[#F8FAFC] font-sans overflow-hidden selection:bg-amber-100 selection:text-amber-900">
-      <Sidebar 
-        activeTab={activeTab} 
-        setActiveTab={setActiveTab} 
-        mobileOpen={mobileOpen} 
-        setMobileOpen={setMobileOpen} 
+      <Sidebar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        mobileOpen={mobileOpen}
+        setMobileOpen={setMobileOpen}
         documents={documents}
       />
-      
+
       <div className="flex-1 flex flex-col h-full relative w-full">
-        {/* Mobile Header Toggle */}
+
         <div className="md:hidden bg-[#0B1120] text-white p-4 flex items-center justify-between shadow-md z-20">
           <div className="flex items-center gap-2">
             <Gavel className="w-5 h-5 text-amber-500" />
@@ -397,11 +393,11 @@ export default function LegalDashboard() {
           <button onClick={() => setMobileOpen(true)}><Menu className="w-6 h-6" /></button>
         </div>
 
-        {/* Main Content Area */}
+
         <main className="flex-1 p-4 md:p-8 lg:p-10 overflow-hidden relative">
-           {/* Background Decoration */}
+
            <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-blue-100/40 rounded-full blur-3xl -z-10 pointer-events-none translate-x-1/2 -translate-y-1/2"></div>
-           
+
            {activeTab === "chat" ? (
              <ChatView />
            ) : (

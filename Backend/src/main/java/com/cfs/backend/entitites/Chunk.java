@@ -18,5 +18,5 @@ public class Chunk {
     private Integer chunkIndex;
     private Integer charStart;
     private Integer charEnd;
-    private String vectorId; // id in vector db
+    private String vectorId;
 }

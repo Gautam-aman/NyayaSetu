@@ -102,31 +102,26 @@ public class RagController {
 
     private Mono<String> callOllamaGenerate(String prompt) {
         try {
-            // 1. Prepare the Model Name
             String actualModel = (this.ollamaModel != null && !this.ollamaModel.isBlank())
                     ? this.ollamaModel
                     : "llama3.1";
 
-            // 2. Build JSON using your existing mapper
             var bodyNode = mapper.createObjectNode();
             bodyNode.put("model", actualModel);
             bodyNode.put("prompt", prompt);
             bodyNode.put("stream", false);
 
-            // 3. FORCE serialization to String here.
-            // This ensures WebClient doesn't mess up the JSON structure.
             String jsonPayload = mapper.writeValueAsString(bodyNode);
 
             String finalUrl = this.ollamaBaseUrl + "/api/generate";
 
-            // Debug Log: Now you can see EXACTLY what is being sent
             log.debug("3. Payload content: {}", jsonPayload);
             log.info("3. Sending to Ollama [{}]: Model='{}'", finalUrl, actualModel);
 
             return webClient.post()
                     .uri(finalUrl)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(jsonPayload) // ⬅️ Send String, not ObjectNode
+                    .bodyValue(jsonPayload)
                     .retrieve()
                     .bodyToMono(String.class)
                     .map(responseString -> {
@@ -141,7 +136,7 @@ public class RagController {
                         }
                     })
                     .onErrorResume(WebClientResponseException.class, ex -> {
-                        log.error("❌ Ollama Error: {} - {}", ex.getStatusCode(), ex.getResponseBodyAsString());
+                        log.error(" Ollama Error: {} - {}", ex.getStatusCode(), ex.getResponseBodyAsString());
                         return Mono.error(new RuntimeException("Ollama Error: " + ex.getResponseBodyAsString()));
                     });
 
