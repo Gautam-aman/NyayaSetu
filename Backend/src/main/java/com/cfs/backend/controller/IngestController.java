@@ -2,10 +2,7 @@ package com.cfs.backend.controller;
 
 import com.cfs.backend.service.IngestService;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -26,5 +23,17 @@ public class IngestController {
         return ResponseEntity.ok(res);
     }
 
+    @GetMapping("/status/{id}")
+    public ResponseEntity<?> getStatus(@PathVariable("id") Long id) {
+        var doc = ingestService.getDocument(id);
+        if (doc == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(doc);
+    }
 
+    @GetMapping("/documents")
+    public ResponseEntity<?> getAllDocuments() {
+        return ResponseEntity.ok(ingestService.getAllDocuments());
+    }
 }

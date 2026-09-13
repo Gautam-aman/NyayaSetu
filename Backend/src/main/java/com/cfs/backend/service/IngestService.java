@@ -50,4 +50,12 @@ public class IngestService {
 
         return document;
     }
+
+    public Document getDocument(Long id) {
+        return documentRepo.findById(id).orElse(null);
+    }
+
+    public java.util.List<Document> getAllDocuments() {
+        return documentRepo.findAll();
+    }
 }

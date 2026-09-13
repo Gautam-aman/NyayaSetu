@@ -9,10 +9,10 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class MilvusConfig {
 
-    @Value("${milvus.host}")
+    @Value("${milvus.host:localhost}")
     private String milvusHost;
 
-    @Value("${milvus.port}")
+    @Value("${milvus.port:19530}")
     private Integer milvusPort;
 
     @Bean

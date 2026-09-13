@@ -62,26 +62,40 @@ public class RagController {
     }
 
     @PostMapping("/query")
-    public Mono<QueryResponse> query(@RequestBody QueryRequest req) {
-        System.out.println("🧠 LLM MODEL USED = '" + ollamaModel + "'");
+    public Mono<QueryResponse> query(@RequestBody(required = false) QueryRequest req) {
+        if (req == null || req.getQuery() == null || req.getQuery().trim().isEmpty()) {
+            return Mono.just(new QueryResponse("Please provide a valid question or legal situation to analyze.", List.of()));
+        }
 
-        String userQuery = req.getQuery();
-        log.info("1. Received Query: {}", userQuery);
+        String userQuery = req.getQuery().trim();
+        log.info("1. Received Query: '{}'", userQuery);
 
         return Mono.fromCallable(() -> {
                     long startTime = System.currentTimeMillis();
                     List<MilvusAdapter.SearchResult> results = retrievalService.retrieve(userQuery, 5);
-                    log.info("2. Retrieval took: {} ms", System.currentTimeMillis() - startTime);
+                    log.info("2. Retrieval took: {} ms, found {} matches", System.currentTimeMillis() - startTime, results.size());
                     return results;
                 })
                 .flatMap(results -> {
+                    if (results.isEmpty()) {
+                        return Mono.just(new QueryResponse(
+                                "No relevant court judgment excerpts were found in the database for this query. " +
+                                "Please upload the judgment PDF in the Evidence Ingestion tab so it can be indexed.",
+                                List.of()
+                        ));
+                    }
+
                     String prompt = retrievalService.buildPrompt(userQuery, results);
 
                     return callOllamaGenerate(prompt)
                             .map(answer -> new QueryResponse(answer, results))
                             .onErrorResume(e -> {
-                                log.error("Error generating answer: {}", e.getMessage());
-                                return Mono.just(new QueryResponse("Error: " + e.getMessage(), results));
+                                log.error("Error generating answer from LLM: {}", e.getMessage());
+                                return Mono.just(new QueryResponse(
+                                        "Could not generate AI summary (LLM service error: " + e.getMessage() + "). " +
+                                        "However, " + results.size() + " relevant citation exhibit(s) were successfully retrieved from the court records below.",
+                                        results
+                                ));
                             });
                 });
     }

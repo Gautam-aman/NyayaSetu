@@ -70,15 +70,21 @@ public class IngestWorker {
                 chunkList.add(c);
             }
 
-            embeddingService.embedAndStoreChunks(chunkList);
+            int embeddedCount = embeddingService.embedAndStoreChunks(chunkList);
 
-            doc.setStatus("COMPLETED");
+            if (!chunkList.isEmpty() && embeddedCount == 0) {
+                doc.setStatus("FAILED");
+                doc.setErrorMessage("Text extracted, but vector embedding failed. Ensure Ollama and Milvus are running.");
+            } else {
+                doc.setStatus("COMPLETED");
+                doc.setErrorMessage(null);
+            }
             documentRepo.save(doc);
 
         } catch (Exception ex) {
             log.error("Error processing document", ex);
             doc.setStatus("FAILED");
-            doc.setErrorMessage(ex.getMessage());
+            doc.setErrorMessage(ex.getMessage() != null ? ex.getMessage() : "Unknown processing error");
             documentRepo.save(doc);
         }
     }
@@ -97,13 +103,26 @@ public class IngestWorker {
         return chunks;
     }
 
-    private String extractText(String filePath) throws IOException, TikaException, TesseractException {
+    private String extractText(String filePath) throws IOException {
         File file = new File(filePath);
-        String text = tika.parseToString(file);
+        String text = null;
+
+        try {
+            text = tika.parseToString(file);
+        } catch (Exception e) {
+            log.warn("Tika parsing encountered an error: {}", e.getMessage());
+        }
 
         if (looksLikeScanned(text)) {
-            ITesseract tesseract = new Tesseract();
-            return tesseract.doOCR(file);
+            try {
+                ITesseract tesseract = new Tesseract();
+                String ocrText = tesseract.doOCR(file);
+                if (ocrText != null && !ocrText.trim().isEmpty()) {
+                    return ocrText;
+                }
+            } catch (Throwable t) {
+                log.warn("Tess4J OCR unavailable or failed ({}), falling back to native extracted text", t.getMessage());
+            }
         }
         return text;
     }

@@ -13,7 +13,7 @@ public class Chunk {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private Long documentId;
-    @Column(length = 10000)
+    @Column(columnDefinition = "LONGTEXT")
     private String text;
     private Integer chunkIndex;
     private Integer charStart;

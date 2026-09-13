@@ -2,6 +2,7 @@ package com.cfs.backend.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 @Service
+@Slf4j
 public class RetrievalService {
 
     private final MilvusAdapter milvusAdapter;
@@ -22,8 +24,7 @@ public class RetrievalService {
     @Value("${ollama.embedding-url:http://localhost:11434/api/embeddings}")
     private String ollamaEmbeddingUrl;
 
-
-    @Value("${ollama.chat-model:llama3.1}")
+    @Value("${ollama.embedding-model:nomic-embed-text}")
     private String embeddingModel;
 
     public RetrievalService(MilvusAdapter milvusAdapter) {
@@ -33,10 +34,14 @@ public class RetrievalService {
     }
 
     public List<MilvusAdapter.SearchResult> retrieve(String query, int topK) {
+        if (query == null || query.trim().isEmpty()) {
+            return new ArrayList<>();
+        }
+
         float[] queryEmbedding = generateEmbedding(query);
 
         if (queryEmbedding == null || queryEmbedding.length == 0) {
-            System.err.println("Failed to generate embedding. Returning empty results.");
+            log.warn("Failed to generate query embedding or embedding service unavailable.");
             return new ArrayList<>();
         }
 
@@ -76,8 +81,7 @@ public class RetrievalService {
                 }
             }
         } catch (Exception e) {
-            System.err.println("Embedding Error: " + e.getMessage());
-            e.printStackTrace();
+            log.warn("Embedding generation failed for query: {}", e.getMessage());
         }
         return new float[0];
     }
@@ -85,17 +89,18 @@ public class RetrievalService {
     public String buildPrompt(String query, List<MilvusAdapter.SearchResult> results) {
         StringBuilder context = new StringBuilder();
         for (MilvusAdapter.SearchResult res : results) {
-            // Updated to use record accessor method .text()
-            context.append("- ").append(res.text()).append("\n");
+            context.append(res.text()).append("\n\n");
         }
 
         return String.format("""
-            You are a helpful legal assistant. Use the provided context to answer the question.
-            
-            Context:
+            The following are excerpts from official Indian court judgments:
+
             %s
-            
+
+            Based on the court records above, provide a clear, factual legal answer to the following inquiry:
             Question: %s
+
+            Legal Analysis:
             """, context.toString(), query);
     }
 }

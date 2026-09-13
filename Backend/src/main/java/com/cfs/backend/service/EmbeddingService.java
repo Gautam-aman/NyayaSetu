@@ -34,7 +34,7 @@ public class EmbeddingService {
         this.milvusAdapter = milvusAdapter;
     }
 
-    public void embedAndStoreChunks(List<Chunk> chunkList) {
+    public int embedAndStoreChunks(List<Chunk> chunkList) {
         log.info(" Starting embedding for {} chunks...", chunkList.size());
         int successCount = 0;
 
@@ -43,9 +43,7 @@ public class EmbeddingService {
                 String text = chunk.getText();
                 if (text == null || text.trim().isEmpty()) continue;
 
-
                 List<Float> vector = callEmbeddingApi(text);
-
 
                 if (!vector.isEmpty()) {
                     milvusAdapter.insertVector(vector, chunk);
@@ -57,6 +55,7 @@ public class EmbeddingService {
             }
         }
         log.info("✅ Ingestion Complete. Successfully stored {}/{} chunks.", successCount, chunkList.size());
+        return successCount;
     }
 
     private List<Float> callEmbeddingApi(String text) {

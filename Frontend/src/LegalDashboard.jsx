@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import API from "./api"; 
 import { 
   UploadCloud, FileText, Gavel, X, CheckCircle, AlertCircle, Loader2,
@@ -6,7 +6,7 @@ import {
   Menu, ShieldCheck, ChevronRight, Search, History
 } from "lucide-react";
 
-const Sidebar = ({ activeTab, setActiveTab, mobileOpen, setMobileOpen }) => {
+const Sidebar = ({ activeTab, setActiveTab, mobileOpen, setMobileOpen, documents = [] }) => {
   const NavItem = ({ id, icon: Icon, label, colorClass }) => (
     <button
       onClick={() => { setActiveTab(id); setMobileOpen(false); }}
@@ -46,10 +46,30 @@ const Sidebar = ({ activeTab, setActiveTab, mobileOpen, setMobileOpen }) => {
           <NavItem id="chat" icon={LayoutDashboard} label="Research Assistant" colorClass="border-amber-500" />
           <NavItem id="upload" icon={UploadCloud} label="Evidence Ingestion" colorClass="border-blue-500" />
 
-          <p className="px-4 text-xs font-bold text-slate-500 uppercase tracking-widest mb-4 mt-8">Archives</p>
-          <div className="px-4 py-3 rounded-xl border border-dashed border-slate-800 text-slate-600 text-xs text-center">
-            No recent case history
-          </div>
+          <p className="px-4 text-xs font-bold text-slate-500 uppercase tracking-widest mb-4 mt-8">Archives ({documents.length})</p>
+          {documents.length > 0 ? (
+            <div className="space-y-2 max-h-56 overflow-y-auto pr-1 custom-scrollbar">
+              {documents.map((doc) => (
+                <div key={doc.id} className="p-2.5 rounded-xl bg-slate-800/60 border border-slate-800 text-xs flex flex-col gap-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-medium text-slate-200 truncate max-w-[130px]" title={doc.title}>{doc.title}</span>
+                    <span className={`text-[8px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider ${
+                      doc.status === "COMPLETED" ? "bg-emerald-950/80 text-emerald-400 border border-emerald-700" :
+                      doc.status === "FAILED" ? "bg-rose-950/80 text-rose-400 border border-rose-700" :
+                      "bg-amber-950/80 text-amber-400 border border-amber-700 animate-pulse"
+                    }`}>
+                      {doc.status}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-slate-500 font-mono">{doc.date || "Active Case"}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="px-4 py-3 rounded-xl border border-dashed border-slate-800 text-slate-600 text-xs text-center">
+              No recent case history
+            </div>
+          )}
         </nav>
 
         <div className="p-6 border-t border-slate-800/80 bg-[#080d19]">
@@ -70,7 +90,7 @@ const Sidebar = ({ activeTab, setActiveTab, mobileOpen, setMobileOpen }) => {
   );
 };
 
-const UploadView = () => {
+const UploadView = ({ onUploadSuccess }) => {
   const [file, setFile] = useState(null);
   const [status, setStatus] = useState("idle");
   const [message, setMessage] = useState("");
@@ -88,15 +108,48 @@ const UploadView = () => {
     setFile(f); setStatus("idle"); setMessage("");
   };
 
+  const pollStatus = async (docId, attempts = 0) => {
+    if (attempts > 60) {
+      setStatus("error");
+      setMessage("Processing timeout: Ingestion is taking longer than usual. Please check Archives later.");
+      return;
+    }
+    try {
+      const res = await API.get(`/ingest/status/${docId}`);
+      const doc = res.data;
+      if (doc.status === "COMPLETED") {
+        setStatus("success");
+        setMessage(`Document "${doc.title}" successfully processed and indexed into the vector vault.`);
+        setFile(null);
+        if (onUploadSuccess) onUploadSuccess();
+      } else if (doc.status === "FAILED") {
+        setStatus("error");
+        setMessage(`Ingestion Failed: ${doc.errorMessage || "Unknown extraction error"}`);
+      } else {
+        setStatus("uploading");
+        setMessage(`Ingesting "${doc.title}": extracting text & vectorizing chunks...`);
+        setTimeout(() => pollStatus(docId, attempts + 1), 2000);
+      }
+    } catch {
+      setStatus("error");
+      setMessage("Connection error while checking document processing status.");
+    }
+  };
+
   const upload = async () => {
     if (!file) return;
-    setStatus("uploading"); setMessage("Vectorizing document content...");
+    setStatus("uploading"); setMessage("Uploading evidence to server...");
     const form = new FormData(); form.append("file", file);
     try {
-      await API.post("/ingest/upload", form, { timeout: 60000 });
-      setStatus("success"); setMessage("Document successfully indexed in the vector vault."); setFile(null);
-    } catch {
-      setStatus("error"); setMessage("Ingestion Failed: System timeout or invalid format.");
+      const res = await API.post("/ingest/upload", form, { timeout: 60000 });
+      if (res.data && res.data.id) {
+        pollStatus(res.data.id);
+      } else {
+        setStatus("success"); setMessage("Document uploaded and queued for indexing."); setFile(null);
+        if (onUploadSuccess) onUploadSuccess();
+      }
+    } catch (err) {
+      setStatus("error"); setMessage("Ingestion Failed: " + (err?.response?.data?.message || err?.message || "Server timeout or connection failed."));
     }
   };
 
@@ -279,7 +332,9 @@ const ChatView = () => {
                        <div key={i} className="bg-white hover:bg-blue-50/30 p-5 rounded-xl border border-slate-200 hover:border-blue-200 hover:shadow-md transition-all group cursor-pointer">
                          <div className="flex justify-between items-center mb-3">
                            <span className="text-[10px] font-bold bg-slate-100 text-slate-600 px-2 py-1 rounded uppercase tracking-wider border border-slate-200">Exhibit {i+1}</span>
-                           <span className="text-[10px] font-mono text-blue-700 font-bold bg-blue-50 px-2 py-1 rounded border border-blue-100">{(s.score * 100).toFixed(1)}% MATCH</span>
+                           <span className="text-[10px] font-mono text-blue-700 font-bold bg-blue-50 px-2 py-1 rounded border border-blue-100">
+                             {s.score != null ? `${(s.score * 100).toFixed(1)}% MATCH` : "RELEVANT"}
+                           </span>
                          </div>
                          <p className="text-sm text-slate-600 italic font-serif leading-6 line-clamp-3 group-hover:text-slate-900 border-l-2 border-slate-200 pl-3 group-hover:border-blue-300">
                            "{s.text}"
@@ -307,6 +362,20 @@ const ChatView = () => {
 export default function LegalDashboard() {
   const [activeTab, setActiveTab] = useState("chat");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [documents, setDocuments] = useState([]);
+
+  const loadDocuments = async () => {
+    try {
+      const res = await API.get("/ingest/documents");
+      setDocuments(res.data || []);
+    } catch {
+      // Backend not running or empty
+    }
+  };
+
+  useEffect(() => {
+    loadDocuments();
+  }, []);
 
   return (
     <div className="flex h-screen bg-[#F8FAFC] font-sans overflow-hidden selection:bg-amber-100 selection:text-amber-900">
@@ -315,6 +384,7 @@ export default function LegalDashboard() {
         setActiveTab={setActiveTab} 
         mobileOpen={mobileOpen} 
         setMobileOpen={setMobileOpen} 
+        documents={documents}
       />
       
       <div className="flex-1 flex flex-col h-full relative w-full">
@@ -322,7 +392,7 @@ export default function LegalDashboard() {
         <div className="md:hidden bg-[#0B1120] text-white p-4 flex items-center justify-between shadow-md z-20">
           <div className="flex items-center gap-2">
             <Gavel className="w-5 h-5 text-amber-500" />
-            <span className="font-serif font-bold tracking-tight">LexMind AI</span>
+            <span className="font-serif font-bold tracking-tight">NyaySetu AI</span>
           </div>
           <button onClick={() => setMobileOpen(true)}><Menu className="w-6 h-6" /></button>
         </div>
@@ -332,7 +402,11 @@ export default function LegalDashboard() {
            {/* Background Decoration */}
            <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-blue-100/40 rounded-full blur-3xl -z-10 pointer-events-none translate-x-1/2 -translate-y-1/2"></div>
            
-           {activeTab === "chat" ? <ChatView /> : <UploadView />}
+           {activeTab === "chat" ? (
+             <ChatView />
+           ) : (
+             <UploadView onUploadSuccess={loadDocuments} />
+           )}
         </main>
       </div>
     </div>
