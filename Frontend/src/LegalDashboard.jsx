@@ -6,8 +6,9 @@ import {
   Menu, ShieldCheck, ChevronRight, Search, History
 } from "lucide-react";
 
-const Sidebar = ({ activeTab, setActiveTab, mobileOpen, setMobileOpen, documents = [] }) => {
-  const NavItem = ({ id, icon: Icon, label, colorClass }) => (
+const NavItem = ({ id, icon, label, colorClass, activeTab, setActiveTab, setMobileOpen }) => {
+  const Icon = icon;
+  return (
     <button
       onClick={() => { setActiveTab(id); setMobileOpen(false); }}
       className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-sm font-medium transition-all duration-300 group ${
@@ -21,7 +22,9 @@ const Sidebar = ({ activeTab, setActiveTab, mobileOpen, setMobileOpen, documents
       {activeTab === id && <ChevronRight className="w-4 h-4 ml-auto opacity-50" />}
     </button>
   );
+};
 
+const Sidebar = ({ activeTab, setActiveTab, mobileOpen, setMobileOpen, documents = [] }) => {
   return (
     <>
       {mobileOpen && <div className="fixed inset-0 bg-black/60 z-20 md:hidden backdrop-blur-sm" onClick={() => setMobileOpen(false)} />}
@@ -43,8 +46,8 @@ const Sidebar = ({ activeTab, setActiveTab, mobileOpen, setMobileOpen, documents
         </div>
         <nav className="flex-1 p-6 space-y-2 overflow-y-auto">
           <p className="px-4 text-xs font-bold text-slate-500 uppercase tracking-widest mb-4">Core Modules</p>
-          <NavItem id="chat" icon={LayoutDashboard} label="Research Assistant" colorClass="border-amber-500" />
-          <NavItem id="upload" icon={UploadCloud} label="Evidence Ingestion" colorClass="border-blue-500" />
+          <NavItem activeTab={activeTab} setActiveTab={setActiveTab} setMobileOpen={setMobileOpen} id="chat" icon={LayoutDashboard} label="Research Assistant" colorClass="border-amber-500" />
+          <NavItem activeTab={activeTab} setActiveTab={setActiveTab} setMobileOpen={setMobileOpen} id="upload" icon={UploadCloud} label="Evidence Ingestion" colorClass="border-blue-500" />
 
           <p className="px-4 text-xs font-bold text-slate-500 uppercase tracking-widest mb-4 mt-8">Archives ({documents.length})</p>
           {documents.length > 0 ? (
@@ -365,12 +368,21 @@ export default function LegalDashboard() {
     try {
       const res = await API.get("/ingest/documents");
       setDocuments(res.data || []);
-    } catch {
+    } catch (err) {
+      console.error("Failed to load documents", err);
     }
   };
 
   useEffect(() => {
-    loadDocuments();
+    let active = true;
+    API.get("/ingest/documents")
+      .then((res) => {
+        if (active) setDocuments(res.data || []);
+      })
+      .catch((err) => console.error("Failed to load documents", err));
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (

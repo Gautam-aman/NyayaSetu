@@ -21,4 +21,6 @@ public class Document {
     private LocalDate date;
     private String filePath;
     private String status;
+    @Column(length = 64)
+    private String contentHash;
 }

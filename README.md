@@ -1,145 +1,106 @@
+# NyaySetu: Privacy-First Legal RAG Search Engine
 
-# ⚖️ Legal Judgement Search Engine — RAG Powered (Spring Boot + React + Milvus + OpenAI + Ollama)
+Search and question Indian court judgments with retrieval-augmented generation (RAG) that runs entirely on your own machine. Judgments are parsed, chunked and embedded locally with Ollama, stored in Milvus, and answered by a local Llama 3.1 model, so documents never leave your infrastructure.
 
-A **production‑grade Retrieval‑Augmented Generation (RAG)** system built for **searching, summarizing, and understanding Indian court judgments** using AI — now enhanced with **local LLM inference using Ollama**.
+![NyaySetu](./logo.png)
 
----
+## How it works
 
-## 🚀 Key Features
-- 🔍 **Intelligent legal search** with natural language queries
-- 📜 **Summaries grounded in citations** from court judgments
-- 🧠 **Hybrid LLM support — OpenAI + Ollama**
-  - OpenAI for cloud inference
-  - Ollama for privacy‑preserving **local inference**
-- 📄 **OCR‑based PDF ingestion** (supports scanned documents)
-- 🔗 **Vector + Hybrid Search** using Milvus + optional BM25
-- 🎨 **Modern React UI** — Chat assistant with PDF Upload
-
----
-
-![Alt Text](./logo.png)
-
-
----
-
-## 🏛️ Architecture
 ```
-React UI → Spring Boot API
-                     ↓
-        OCR + Text Extraction (Tika + Tess4J)
-                     ↓
-       Chunking + Embedding Generation (OpenAI)
-                     ↓
-           Vector Search (Milvus) + BM25 (optional)
-                     ↓
-     LLM Answer Generation (OpenAI / Ollama) + Citations
+React UI (Vite)
+   │  upload PDF                      ask a question
+   ▼                                       ▼
+POST /api/v1/ingest/upload          POST /api/v1/rag/query
+   │                                       │
+   ├─ SHA-256: skip files already indexed  ├─ embed question (Ollama, nomic-embed-text)
+   ├─ save file, Document = PENDING        ├─ top-5 cosine search in Milvus
+   └─ @Async IngestWorker                  ├─ build prompt from retrieved passages
+        ├─ Apache Tika text extraction     └─ Llama 3.1 via Ollama → answer + sources
+        ├─ Tess4J OCR if text < 200 chars
+        ├─ 800-word chunks, 200-word overlap (char offsets stored)
+        ├─ 768-dim embeddings (nomic-embed-text)
+        └─ Milvus insert (IVF_FLAT, COSINE)  → Document = COMPLETED / FAILED
 ```
 
----
-
-## 🔥 LLM Inference Modes
-| Mode | Engine | Use Case |
-|------|--------|----------|
-| Cloud | OpenAI GPT models | Best general legal reasoning |
-| Local | **Ollama** (Llama3) | Offline inference / full data privacy |
-
-Ollama allows **completely local RAG search** for users who want to analyze sensitive legal data **without sending it to cloud LLMs**.
-
----
-
-## 📂 Project Structure
-```
-legalrag/
-│
-├── backend/ (Spring Boot)
-│   ├── ingestion/      # OCR + PDF extraction
-│   ├── embeddings/     # OpenAI embeddings
-│   ├── vectordb/       # Milvus adapter
-│   ├── retrieval/      # RAG pipeline
-│   ├── llm/            # OpenAI + Ollama providers
-│   └── controller/     # REST API
-│
-└── frontend/ (React + Vite)
-    ├── components/
-    ├── api.js
-    ├── App.jsx
-    └── index.css
-```
-
----
-
-## 🧰 Tech Stack
 | Component | Technology |
-|----------|------------|
-| Backend | Spring Boot |
-| Frontend | React + Vite + Tailwind |
-| Vector DB | Milvus |
-| Embeddings | OpenAI |
-| Local LLM | **Ollama (Llama3)** |
-| OCR | Apache Tika + Tess4J |
-| Database | PostgreSQL |
-| Deployment | Docker & Docker Compose |
+|-----------|------------|
+| Backend | Java 21, Spring Boot 4 (Web MVC + WebClient) |
+| Frontend | React 19, Vite, Tailwind |
+| Text extraction | Apache Tika 2.9, Tess4J (OCR fallback for scanned PDFs) |
+| Embeddings | Ollama `nomic-embed-text` (768 dimensions) |
+| Vector store | Milvus 2.4 (IVF_FLAT index, cosine similarity) |
+| LLM | Ollama `llama3.1` |
+| Metadata | MySQL 8 (documents, chunks, ingestion status) |
 
----
+## API
 
-## 🖥️ Setup Instructions
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/api/v1/ingest/upload` | Multipart `file`. Returns the document (status `PENDING`), or the existing one if the same file was already indexed. Max 50 MB. |
+| GET | `/api/v1/ingest/status/{id}` | Ingestion status: `PENDING`, `PROCESSING`, `COMPLETED`, `FAILED` (with error message). |
+| GET | `/api/v1/ingest/documents` | All uploaded documents. |
+| POST | `/api/v1/rag/query` | `{"query": "..."}` → `{"answer": "...", "sources": [{docId, chunkIndex, text, score}]}` |
 
-### 1️⃣ Start Core Services
+## Run locally
+
+Prerequisites: Docker, Java 21, Node 20+, and [Ollama](https://ollama.com/download) with the two models:
+
 ```bash
-docker-compose up -d
+ollama pull nomic-embed-text
+ollama pull llama3.1
 ```
 
-### 2️⃣ Run Backend
+**Option A: everything except Ollama in Docker**
+
 ```bash
-cd backend
-mvn spring-boot:run
+cd Backend
+docker compose up -d --build      # MySQL, Milvus (+ etcd, MinIO) and the backend on :8080
 ```
 
-### 3️⃣ Run Frontend
+The backend container reaches Ollama on your host through `host.docker.internal`.
+
+**Option B: backend from your IDE**
+
 ```bash
-cd frontend
+cd Backend
+docker compose up -d mysql etcd minio milvus
+./mvnw spring-boot:run
+```
+
+**Frontend**
+
+```bash
+cd Frontend
 npm install
-npm run dev
+npm run dev                       # http://localhost:5173
 ```
 
-### 4️⃣ (Optional) Enable Ollama Local LLM
-Install Ollama → https://ollama.com/download
+### Configuration
 
-Then pull a model:
-```bash
-ollama pull llama3
-```
+All settings in `application.properties` can be overridden with environment variables:
+`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `MILVUS_HOST`, `MILVUS_PORT`, `OLLAMA_BASE_URL`,
+`OLLAMA_EMBEDDING_MODEL`, `OLLAMA_CHAT_MODEL`, `UPLOAD_DIR`, `MAX_UPLOAD_SIZE`, `TESSDATA_PREFIX`.
 
----
+For OCR outside Docker, install Tesseract (`brew install tesseract` or `apt install tesseract-ocr`) and set
+`TESSDATA_PREFIX` to the folder that contains `eng.traineddata`.
 
-## 🔗 Testing
+## Try it
 
-Upload sample judgment:
-> **Puttaswamy vs Union of India (Right to Privacy)**  
-> https://main.sci.gov.in/supremecourt/2012/35071/35071_2012_Judgement_24-Aug-2017.pdf
+Upload `sample_test_judgment.pdf` from this repo, or a public judgment such as
+*Justice K.S. Puttaswamy v. Union of India* (right to privacy), then ask:
 
-Ask:
 ```
 What did the Supreme Court say about the right to privacy?
-Summarize the judgment.
 Which constitutional articles were discussed?
 ```
 
----
+## Limitations and next steps
 
-## 🏆 Why This Project Stands Out
-| Value | Implementation |
-|-------|----------------|
-| Real Legal AI Use‑Case | Judgement search + summarization |
-| End‑to‑End RAG | Ingestion → Chunking → Search → LLM |
-| Full‑stack Engineering | Spring + React + Milvus |
-| AI Deployment | **Hybrid LLM: Cloud + Local Ollama** |
-| Scalability | Modular architecture for future courts / laws |
+- Retrieval is vector-only; adding BM25 keyword search (hybrid retrieval) would help with exact citations and section numbers.
+- No authentication; run it on a trusted machine or network.
+- No document deletion yet (the vectors and chunks stay in Milvus and MySQL).
+- The only automated test starts the whole application and needs MySQL and Milvus running; CI compiles the backend and lints and builds the frontend.
 
-This project is ideal for **AI Engineering, Backend Engineering, LegalTech and LLM‑based product roles**.
+## License
 
----
-
-## 📜 License
-MIT License
-
+MIT

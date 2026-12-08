@@ -1,16 +1,27 @@
-version: '3.8'
-
 services:
   app:
     build: .
     ports:
       - "8080:8080"
     environment:
-      SPRING_PROFILES_ACTIVE: local
+      # Inside the container "localhost" is the container itself, so use service names.
+      DB_URL: jdbc:mysql://mysql:3306/nyaysetu?createDatabaseIfNotExist=true
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      MILVUS_HOST: milvus
+      MILVUS_PORT: "19530"
+      # Ollama runs on the host machine (it needs the host GPU/CPU and your pulled models).
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      UPLOAD_DIR: /app/data/nyaysetu/files
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - uploads:/app/data
     depends_on:
-      - mysql
-      - elasticsearch
-      - milvus
+      mysql:
+        condition: service_healthy
+      milvus:
+        condition: service_healthy
 
   mysql:
     image: mysql:8.0
@@ -25,22 +36,7 @@ services:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 10s
       timeout: 5s
-      retries: 5
-
-  elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.2
-    environment:
-      discovery.type: single-node
-      xpack.security.enabled: "false"
-    ports:
-      - "9200:9200"
-    volumes:
-      - esdata:/usr/share/elasticsearch/data
-    healthcheck:
-      test: ["CMD-SHELL", "curl -s http://localhost:9200 >/dev/null || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+      retries: 10
 
   etcd:
     image: quay.io/coreos/etcd:v3.5.5
@@ -86,6 +82,12 @@ services:
       - "9091:9091"
     volumes:
       - milvus_data:/var/lib/milvus
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      timeout: 20s
+      start_period: 90s
+      retries: 3
     depends_on:
       etcd:
         condition: service_healthy
@@ -93,8 +95,8 @@ services:
         condition: service_healthy
 
 volumes:
+  uploads:
   mysql_data:
-  esdata:
   etcd_data:
   minio_data:
   milvus_data:
