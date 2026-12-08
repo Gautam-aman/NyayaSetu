@@ -11,14 +11,16 @@ import org.apache.tika.Tika;
 import org.apache.tika.exception.TikaException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class IngestWorker {
@@ -28,6 +30,13 @@ public class IngestWorker {
     private final ChunkRepo chunkRepo;
     private final EmbeddingService embeddingService;
     private final Tika tika = new Tika();
+
+    // Folder containing eng.traineddata. Empty = Tess4J's default lookup (TESSDATA_PREFIX).
+    @Value("${nyaysetu.ocr.tessdata-path:${TESSDATA_PREFIX:}}")
+    private String tessDataPath;
+
+    @Value("${nyaysetu.ocr.language:eng}")
+    private String ocrLanguage;
 
     public IngestWorker(DocumentRepo documentRepo, ChunkRepo chunkRepo, EmbeddingService embeddingService) {
         this.documentRepo = documentRepo;
@@ -53,18 +62,17 @@ public class IngestWorker {
                 throw new IOException("No text extracted.");
             }
 
-            List<String> textChunks = chunkText(text, 800, 200);
+            List<TextSpan> spans = chunkText(text, 800, 200);
             List<Chunk> chunkList = new ArrayList<>();
 
-            for (int i = 0; i < textChunks.size(); i++) {
+            for (int i = 0; i < spans.size(); i++) {
+                TextSpan span = spans.get(i);
                 Chunk c = new Chunk();
                 c.setDocumentId(id);
                 c.setChunkIndex(i);
-                c.setText(textChunks.get(i));
-
-                int startChar = i * 600;
-                c.setCharStart((Integer) startChar);
-                c.setCharEnd((Integer) (startChar + textChunks.get(i).length()));
+                c.setText(text.substring(span.start(), span.end()));
+                c.setCharStart(span.start());
+                c.setCharEnd(span.end());
 
                 chunkRepo.save(c);
                 chunkList.add(c);
@@ -89,19 +97,36 @@ public class IngestWorker {
         }
     }
 
-    private List<String> chunkText(String text, int chunkTokens, int overlap) {
-        String[] words = text.split("\\s+");
-        List<String> chunks = new ArrayList<>();
+    /** Character range [start, end) of a chunk inside the extracted text. */
+    record TextSpan(int start, int end) {}
 
-        int step = Math.max(1, chunkTokens - overlap);
-
-        for (int i = 0; i < words.length; i += step) {
-            int end = Math.min(words.length, i + chunkTokens);
-            String chunk = String.join(" ", Arrays.copyOfRange(words, i, end));
-            chunks.add(chunk);
+    /**
+     * Splits the text into windows of {@code chunkWords} words that overlap by
+     * {@code overlap} words, and returns each window's real character offsets
+     * in the original text (the previous version stored i * 600, a word count).
+     */
+    static List<TextSpan> chunkText(String text, int chunkWords, int overlap) {
+        List<Integer> starts = new ArrayList<>();
+        List<Integer> ends = new ArrayList<>();
+        Matcher m = WORD.matcher(text);
+        while (m.find()) {
+            starts.add(m.start());
+            ends.add(m.end());
         }
-        return chunks;
+
+        List<TextSpan> spans = new ArrayList<>();
+        int step = Math.max(1, chunkWords - overlap);
+        for (int i = 0; i < starts.size(); i += step) {
+            int last = Math.min(starts.size(), i + chunkWords) - 1;
+            spans.add(new TextSpan(starts.get(i), ends.get(last)));
+            if (last == starts.size() - 1) {
+                break;
+            }
+        }
+        return spans;
     }
+
+    private static final Pattern WORD = Pattern.compile("\\S+");
 
     private String extractText(String filePath) throws IOException {
         File file = new File(filePath);
@@ -116,6 +141,10 @@ public class IngestWorker {
         if (looksLikeScanned(text)) {
             try {
                 ITesseract tesseract = new Tesseract();
+                if (tessDataPath != null && !tessDataPath.isBlank()) {
+                    tesseract.setDatapath(tessDataPath);
+                }
+                tesseract.setLanguage(ocrLanguage);
                 String ocrText = tesseract.doOCR(file);
                 if (ocrText != null && !ocrText.trim().isEmpty()) {
                     return ocrText;

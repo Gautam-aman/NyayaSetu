@@ -1,1 +1,9 @@
 /Backend/src/main/resources/raw-data/*.csv
+# OS / IDE
+.DS_Store
+.idea/
+*.iml
+
+# Uploaded judgments are user data, not source
+Backend/data/
+data/
