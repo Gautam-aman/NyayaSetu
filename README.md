@@ -4,6 +4,12 @@ Search and question Indian court judgments with retrieval-augmented generation (
 
 ![NyaySetu](./logo.png)
 
+## Architecture walkthrough
+
+![NyaySetu architecture walkthrough (animated)](docs/media/nyaysetu.gif)
+
+*48 seconds: what runs where, how a judgment is indexed (dedupe, extraction, chunking, embeddings), and how a question is answered with cited sources. [Watch the MP4 in higher quality](docs/media/nyaysetu.mp4).*
+
 ## How it works
 
 ```
